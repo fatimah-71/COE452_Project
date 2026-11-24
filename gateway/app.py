@@ -1,7 +1,6 @@
 
 from flask import Flask, request, jsonify, Response
 import requests
-
 from weighted_round_robin import select_worker_wrr
 
 app = Flask(__name__)
@@ -47,49 +46,68 @@ def compress():
     if not uploaded_file:
         return jsonify({"error": "No image uploaded"}), 400
 
+    image_bytes = uploaded_file.read()
     healthy_workers = get_healthy_workers()
 
-    selected_worker = select_worker_wrr(healthy_workers)
+    if not healthy_workers:
+        return jsonify({"error": "No available workers"}), 503
 
-    if selected_worker is None:
-        return jsonify({
-            "error": "No available workers"
-        }), 503
+    # Try each healthy worker at most once.
+    workers_to_try = healthy_workers.copy()
 
-    try:
-        image_bytes = uploaded_file.read()
+    while workers_to_try:
+        selected_worker = select_worker_wrr(workers_to_try)
 
-        response = requests.post(
-            f"{WORKERS[selected_worker]}/compress",
-            files={
-                "image": (
-                    uploaded_file.filename,
-                    image_bytes,
-                    uploaded_file.mimetype
+        if selected_worker is None:
+            break
+
+        workers_to_try.remove(selected_worker)
+
+        try:
+            worker_response = requests.post(
+                f"{WORKERS[selected_worker]}/compress",
+                files={
+                    "image": (
+                        uploaded_file.filename or "image",
+                        image_bytes,
+                        uploaded_file.mimetype or "application/octet-stream"
+                    )
+                },
+                timeout=(3, 60)
+            )
+
+            # Retry another worker if this worker returns a server error.
+            if worker_response.status_code >= 500:
+                continue
+
+            result = Response(
+                worker_response.content,
+                status=worker_response.status_code,
+                content_type=worker_response.headers.get(
+                    "Content-Type",
+                    "application/octet-stream"
                 )
-            },
-            timeout=60
-        )
-
-        result = Response(
-            response.content,
-            status=response.status_code,
-            content_type=response.headers.get(
-                "Content-Type",
-                "application/octet-stream"
-            )
-        )
-
-        result.headers["X-Worker-ID"] = selected_worker
-
-        if "X-Compression-Note" in response.headers:
-            result.headers["X-Compression-Note"] = (
-                response.headers["X-Compression-Note"]
             )
 
-        return result
+            result.headers["X-Worker-ID"] = selected_worker
 
-    except requests.RequestException:
-        return jsonify({
-            "error": "Worker request failed"
-        }), 502
+            if "X-Compression-Note" in worker_response.headers:
+                result.headers["X-Compression-Note"] = (
+                    worker_response.headers["X-Compression-Note"]
+                )
+
+            if "Content-Disposition" in worker_response.headers:
+                result.headers["Content-Disposition"] = (
+                    worker_response.headers["Content-Disposition"]
+                )
+
+            return result
+
+        except requests.RequestException:
+            # Try the next available worker.
+            continue
+
+    return jsonify({
+        "error": "All available workers failed"
+    }), 502
+
