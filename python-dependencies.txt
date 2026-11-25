@@ -1,0 +1,6 @@
+
+Pillow
+Flask
+gunicorn
+requests
+docker
