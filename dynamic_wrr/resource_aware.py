@@ -28,12 +28,12 @@ lock = Lock()
 monitor = None
 
 
-def start_monitor(interval=5.0):
+def start_monitor(interval=5.0, csv_path=None):
     global monitor
 
     with lock:
         if monitor is None:
-            monitor = ResourceMonitor(interval=interval)
+            monitor = ResourceMonitor(interval=interval, csv_path=csv_path)
             monitor.start()
 
 

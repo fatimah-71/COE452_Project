@@ -7,8 +7,8 @@ COPY python-dependencies.txt .
 
 RUN python -m pip install --no-cache-dir -r python-dependencies.txt
 
-COPY gateway/app.py ./app.py
-COPY weighted_round_robin.py .
+COPY fixed_wrr/app.py ./app.py
+COPY fixed_wrr/weighted_round_robin.py .
 
 EXPOSE 8000
 
