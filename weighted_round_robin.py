@@ -4,7 +4,7 @@
 from threading import Lock
 
 # Fixed input weights
-weights = {"worker1": 3, "worker2": 2, "worker3": 1}
+weights = {"worker1": 1, "worker2": 2, "worker3": 3}
 
 # Updated weights with each new request (global to save previous weights)
 scores = {"worker1": 0, "worker2": 0, "worker3": 0}
